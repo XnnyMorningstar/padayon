@@ -29,7 +29,7 @@ class UnlockQuizScreen extends StatefulWidget {
   State<UnlockQuizScreen> createState() => _UnlockQuizScreenState();
 }
 
-enum _Phase { loading, asking, correct, wrong, empty }
+enum _Phase { loading, asking, correct, wrong, timedOut, empty }
 
 class _UnlockQuizScreenState extends State<UnlockQuizScreen> {
   Storage? _storage;
@@ -46,6 +46,7 @@ class _UnlockQuizScreenState extends State<UnlockQuizScreen> {
     final s = await Storage.open();
     await s.reload();
     final q = QuizEngine(s).next();
+    if (!mounted) return;
     setState(() {
       _storage = s;
       _q = q;
@@ -57,7 +58,15 @@ class _UnlockQuizScreenState extends State<UnlockQuizScreen> {
     HapticFeedback.mediumImpact();
     await _storage!.record(_q!, correct);
     // Right or wrong, the card shows a tip; the user taps Continue when done reading.
+    if (!mounted) return;
     setState(() => _phase = correct ? _Phase.correct : _Phase.wrong);
+  }
+
+  Future<void> _onTimedOut() async {
+    HapticFeedback.mediumImpact();
+    await _storage!.record(_q!, false);
+    if (!mounted) return;
+    setState(() => _phase = _Phase.timedOut);
   }
 
   @override
@@ -102,12 +111,14 @@ class _UnlockQuizScreenState extends State<UnlockQuizScreen> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
           child: QuizCard(
+            key: ValueKey(_q!.id),
             question: _q!,
             dark: true,
             grid: true,
             greeting: _greeting(s),
             explainWhenCorrect: true,
             onAnswered: _onAnswered,
+            onTimedOut: _onTimedOut,
           ),
         ),
       ),
@@ -135,6 +146,15 @@ class _UnlockQuizScreenState extends State<UnlockQuizScreen> {
                 onPressed: NativeBridge.closeQuiz,
                 icon: const Icon(Icons.lock_open_rounded),
                 label: const Text('Got it — continue to my phone'),
+              ),
+            ),
+          _Phase.timedOut => Padding(
+              key: const ValueKey('timedOut'),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: FilledButton.icon(
+                onPressed: NativeBridge.closeQuiz,
+                icon: const Icon(Icons.timer_off_rounded),
+                label: const Text("Time's up — continue to my phone"),
               ),
             ),
           // Busy? Skipping just closes the quiz. Nothing is recorded,

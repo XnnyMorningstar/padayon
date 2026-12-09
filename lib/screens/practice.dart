@@ -47,6 +47,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   Future<void> _onAnswered(bool correct) async {
     await widget.storage.record(_q!, correct);
+    if (!mounted) return;
     setState(() {
       _answered = true;
       _sessionTotal++;
